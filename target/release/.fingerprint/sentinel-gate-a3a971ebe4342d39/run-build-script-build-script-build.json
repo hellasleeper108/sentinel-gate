@@ -1,0 +1,1 @@
+{"rustc":1100337564441796057,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[9553116935165127189,"build_script_build",false,9963151210789242187]],"local":[{"RerunIfChanged":{"output":"release/build/sentinel-gate-a3a971ebe4342d39/output","paths":["ebpf/xdp_filter.c"]}}],"rustflags":[],"config":0,"compile_kind":0}

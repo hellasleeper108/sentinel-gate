@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>sentinel-gate</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0e14;--bg2:#0f1520;--bg3:#141e2e;--border:#1e2d42;
+  --text:#c8d8e8;--dim:#4a6080;--accent:#3b9de8;
+  --green:#2ecc71;--yellow:#f0c040;--red:#e84040;--orange:#e87020;
+  --font:'JetBrains Mono',ui-monospace,monospace;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:13px;line-height:1.5}
+a{color:var(--accent);text-decoration:none}
+
+/* ── Header ─────────────────────────────────────────────────────── */
+header{
+  display:flex;align-items:center;gap:1rem;
+  padding:.6rem 1.2rem;
+  background:var(--bg2);border-bottom:1px solid var(--border);
+}
+header h1{font-size:1rem;font-weight:700;color:var(--accent);letter-spacing:.05em}
+#status-pill{
+  margin-left:auto;padding:.25rem .7rem;border-radius:999px;font-size:.75rem;
+  background:#1a3a1a;color:var(--green);border:1px solid var(--green);
+}
+#status-pill.offline{background:#3a1a1a;color:var(--red);border-color:var(--red)}
+.stat-bar{display:flex;gap:1.5rem;flex-wrap:wrap}
+.stat{display:flex;flex-direction:column;align-items:center;line-height:1.2}
+.stat span:first-child{font-size:.65rem;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.stat span:last-child{font-size:1rem;font-weight:700;color:var(--accent)}
+
+/* ── Grid ───────────────────────────────────────────────────────── */
+.grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  grid-template-rows:1fr 1fr;
+  gap:1px;background:var(--border);
+  height:calc(100vh - 58px);
+}
+.panel{
+  background:var(--bg2);display:flex;flex-direction:column;
+  overflow:hidden;min-height:0;
+}
+.panel-head{
+  padding:.4rem .8rem;
+  background:var(--bg3);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;gap:.6rem;
+  font-size:.72rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:.08em;color:var(--dim);flex-shrink:0;
+}
+.panel-head .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.panel-body{flex:1;overflow:auto;padding:.6rem .8rem;min-height:0}
+
+/* ── Traffic canvas ─────────────────────────────────────────────── */
+#traffic-wrap{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#traffic-canvas{display:block;width:100%;height:100%}
+#no-traffic{position:absolute;color:var(--dim);font-size:.8rem;pointer-events:none}
+
+/* ── Tables ─────────────────────────────────────────────────────── */
+table{width:100%;border-collapse:collapse}
+th{
+  position:sticky;top:0;z-index:1;
+  background:var(--bg3);color:var(--dim);font-size:.65rem;
+  text-transform:uppercase;letter-spacing:.06em;
+  padding:.3rem .5rem;text-align:left;border-bottom:1px solid var(--border);
+  white-space:nowrap;
+}
+td{padding:.28rem .5rem;border-bottom:1px solid #111d2a;vertical-align:middle;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(59,157,232,.05)}
+.mono{font-variant-numeric:tabular-nums}
+
+/* severity colors */
+.sev-info    {color:var(--dim)}
+.sev-low     {color:var(--green)}
+.sev-medium  {color:var(--yellow)}
+.sev-high    {color:var(--orange)}
+.sev-critical{color:var(--red)}
+
+.badge{
+  display:inline-block;padding:.1rem .4rem;border-radius:4px;
+  font-size:.65rem;font-weight:700;line-height:1.4;
+}
+.badge-sig    {background:#1a2a3a;color:var(--accent)}
+.badge-anomaly{background:#2a1a2a;color:#c080ff}
+
+/* ── Top talkers bars ───────────────────────────────────────────── */
+.bar-row{display:flex;align-items:center;gap:.6rem;margin-bottom:.45rem}
+.bar-ip{width:130px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.bar-track{flex:1;height:14px;background:var(--bg3);border-radius:3px;overflow:hidden;position:relative}
+.bar-fill{height:100%;background:var(--accent);border-radius:3px;transition:width .5s ease}
+.bar-fill.alerted{background:var(--orange)}
+.bar-count{width:70px;flex-shrink:0;text-align:right;color:var(--dim)}
+
+/* ── Blocked IPs ────────────────────────────────────────────────── */
+.countdown{color:var(--red);font-variant-numeric:tabular-nums}
+.perm{color:var(--orange)}
+.empty-state{color:var(--dim);font-size:.8rem;padding:.6rem 0;text-align:center}
+
+/* ── Scrollbar ──────────────────────────────────────────────────── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ sentinel-gate</h1>
+  <div class="stat-bar">
+    <div class="stat"><span>Interface</span><span id="s-iface">—</span></div>
+    <div class="stat"><span>Uptime</span><span id="s-uptime">—</span></div>
+    <div class="stat"><span>Packets</span><span id="s-pkts">—</span></div>
+    <div class="stat"><span>Sig Alerts</span><span id="s-sigs">—</span></div>
+    <div class="stat"><span>Anomalies</span><span id="s-anom">—</span></div>
+    <div class="stat"><span>Responses</span><span id="s-resp">—</span></div>
+  </div>
+  <div id="status-pill" class="offline">OFFLINE</div>
+</header>
+
+<div class="grid">
+
+  <!-- Traffic Map -->
+  <div class="panel">
+    <div class="panel-head"><div class="dot"></div>Live Traffic Map</div>
+    <div id="traffic-wrap">
+      <canvas id="traffic-canvas"></canvas>
+      <div id="no-traffic">waiting for traffic…</div>
+    </div>
+  </div>
+
+  <!-- Alerts -->
+  <div class="panel">
+    <div class="panel-head"><div class="dot" style="background:var(--red)"></div>Recent Alerts</div>
+    <div class="panel-body" id="alerts-body">
+      <div class="empty-state" id="alerts-empty">no alerts yet</div>
+      <table id="alerts-table" style="display:none">
+        <thead><tr>
+          <th>Time</th><th>Src</th><th>Dst</th>
+          <th>Severity</th><th>Type</th><th>Reason</th>
+        </tr></thead>
+        <tbody id="alerts-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Top Talkers -->
+  <div class="panel">
+    <div class="panel-head"><div class="dot" style="background:var(--yellow)"></div>Top Talkers</div>
+    <div class="panel-body" id="talkers-body">
+      <div class="empty-state" id="talkers-empty">no traffic yet</div>
+      <div id="talkers-bars"></div>
+    </div>
+  </div>
+
+  <!-- Blocked IPs -->
+  <div class="panel">
+    <div class="panel-head"><div class="dot" style="background:var(--orange)"></div>Blocked IPs</div>
+    <div class="panel-body">
+      <div class="empty-state" id="blocked-empty">no active blocks</div>
+      <table id="blocked-table" style="display:none">
+        <thead><tr>
+          <th>IP Address</th><th>Expires In</th>
+        </tr></thead>
+        <tbody id="blocked-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+// ── WebSocket connection ────────────────────────────────────────────────
+const wsUrl = `ws://${location.host}/ws`;
+let ws, reconnectTimer;
+
+function connect() {
+  ws = new WebSocket(wsUrl);
+  ws.onopen  = () => { pill('LIVE', false); clearTimeout(reconnectTimer); };
+  ws.onclose = () => { pill('OFFLINE', true); reconnectTimer = setTimeout(connect, 2000); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = e => {
+    try { onUpdate(JSON.parse(e.data)); } catch(_) {}
+  };
+}
+connect();
+
+function pill(text, offline) {
+  const el = document.getElementById('status-pill');
+  el.textContent = text;
+  el.classList.toggle('offline', offline);
+}
+
+// ── Update handlers ─────────────────────────────────────────────────────
+function onUpdate(d) {
+  updateStats(d.stats);
+  updateAlerts(d.recent_alerts);
+  updateTalkers(d.top_talkers);
+  updateBlocked(d.blocked_ips);
+  pushTraffic(d.traffic);
+}
+
+// Stats header
+function fmt(n) { return n == null ? '—' : Number(n).toLocaleString(); }
+function hms(s) {
+  const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), ss = s%60;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+}
+function updateStats(s) {
+  if (!s) return;
+  document.getElementById('s-iface').textContent = `${s.interface} (${s.mode})`;
+  document.getElementById('s-uptime').textContent = hms(s.uptime_secs||0);
+  document.getElementById('s-pkts').textContent  = fmt(s.packets_total);
+  document.getElementById('s-sigs').textContent  = fmt(s.sig_alerts);
+  document.getElementById('s-anom').textContent  = fmt(s.anomalies);
+  document.getElementById('s-resp').textContent  = fmt(s.responses);
+}
+
+// ── Alerts table ────────────────────────────────────────────────────────
+function updateAlerts(alerts) {
+  if (!alerts || !alerts.length) return;
+  document.getElementById('alerts-empty').style.display = 'none';
+  const tbl = document.getElementById('alerts-table');
+  tbl.style.display = '';
+  const tbody = document.getElementById('alerts-tbody');
+  tbody.innerHTML = '';
+  alerts.slice(0,100).forEach(a => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="mono">${a.ts.slice(11,19)}</td>
+      <td class="mono">${esc(a.src_ip)}</td>
+      <td class="mono">${esc(a.dst_ip)||'—'}</td>
+      <td class="sev-${a.severity}">${a.severity.toUpperCase()}</td>
+      <td><span class="badge badge-${a.kind}">${a.kind}</span></td>
+      <td style="max-width:220px;overflow:hidden;text-overflow:ellipsis" title="${esc(a.reason)}">${esc(a.reason)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Top talkers bars ────────────────────────────────────────────────────
+function updateTalkers(talkers) {
+  if (!talkers || !talkers.length) return;
+  document.getElementById('talkers-empty').style.display = 'none';
+  const max = talkers[0]?.packets || 1;
+  const div = document.getElementById('talkers-bars');
+  div.innerHTML = '';
+  talkers.slice(0,20).forEach(t => {
+    const pct = Math.round((t.packets / max) * 100);
+    const hasAlert = t.alerts > 0;
+    div.innerHTML += `
+      <div class="bar-row">
+        <div class="bar-ip mono" title="${esc(t.ip)}">${esc(t.ip)}</div>
+        <div class="bar-track">
+          <div class="bar-fill${hasAlert?' alerted':''}" style="width:${pct}%"></div>
+        </div>
+        <div class="bar-count mono">${fmt(t.packets)}</div>
+      </div>`;
+  });
+}
+
+// ── Blocked IPs table ───────────────────────────────────────────────────
+function updateBlocked(blocked) {
+  const empty = document.getElementById('blocked-empty');
+  const tbl   = document.getElementById('blocked-table');
+  const tbody = document.getElementById('blocked-tbody');
+  if (!blocked || !blocked.length) {
+    empty.style.display = ''; tbl.style.display = 'none'; return;
+  }
+  empty.style.display = 'none'; tbl.style.display = '';
+  tbody.innerHTML = '';
+  blocked.forEach(b => {
+    const tr = document.createElement('tr');
+    const mins  = Math.floor(b.expires_secs / 60);
+    const secs  = b.expires_secs % 60;
+    const timer = b.expires_secs > 0
+      ? `<span class="countdown">${mins}m ${String(secs).padStart(2,'0')}s</span>`
+      : `<span class="perm">permanent</span>`;
+    tr.innerHTML = `<td class="mono">${esc(b.ip)}</td><td>${timer}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Traffic map (Canvas) ────────────────────────────────────────────────
+const canvas  = document.getElementById('traffic-canvas');
+const ctx     = canvas.getContext('2d');
+const NO_TRAFFIC = document.getElementById('no-traffic');
+
+// Particle pool
+const MAX_PARTICLES = 120;
+let particles = [];   // { x0,y0,x1,y1, t, color, label }
+let hasTraffic = false;
+
+function verdictColor(v) {
+  if (v === 'drop') return '#e84040';
+  if (v === 'suspicious') return '#f0c040';
+  return '#2ecc71';
+}
+
+// Map IP to angle (0–2π) using first two octets → pseudo-geographic spread
+function ipToAngle(ip) {
+  const p = ip.split('.');
+  const a = parseInt(p[0])||0, b = parseInt(p[1])||0;
+  return ((a * 256 + b) / 65536) * 2 * Math.PI;
+}
+
+function pushTraffic(events) {
+  if (!events || !events.length) return;
+  hasTraffic = true;
+  NO_TRAFFIC.style.display = 'none';
+
+  const W = canvas.width, H = canvas.height;
+  const cx = W / 2, cy = H / 2;
+  const R  = Math.min(W, H) * 0.42;
+
+  events.forEach(ev => {
+    const angle = ipToAngle(ev.src);
+    const x0 = cx + Math.cos(angle) * R;
+    const y0 = cy + Math.sin(angle) * R;
+    particles.push({
+      x0, y0, x1: cx, y1: cy,
+      t: 0,        // 0→1 progress
+      color: verdictColor(ev.verdict),
+      label: ev.src,
+    });
+    if (particles.length > MAX_PARTICLES) particles.shift();
+  });
+}
+
+function resizeCanvas() {
+  const wrap = document.getElementById('traffic-wrap');
+  canvas.width  = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+let lastFrame = 0;
+function drawFrame(ts) {
+  const dt = Math.min((ts - lastFrame) / 1000, 0.1);
+  lastFrame = ts;
+
+  const W = canvas.width, H = canvas.height;
+  const cx = W/2, cy = H/2;
+  const R  = Math.min(W,H) * 0.42;
+
+  // Fade background
+  ctx.fillStyle = 'rgba(10,14,20,0.35)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Draw ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, 2*Math.PI);
+  ctx.strokeStyle = '#1e2d42';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Draw centre node
+  ctx.beginPath();
+  ctx.arc(cx, cy, 8, 0, 2*Math.PI);
+  ctx.fillStyle = '#3b9de8';
+  ctx.fill();
+
+  // Tick and draw particles
+  const SPEED = 0.6;
+  particles = particles.filter(p => p.t <= 1.0);
+  particles.forEach(p => {
+    p.t += dt * SPEED;
+    const t = Math.min(p.t, 1.0);
+
+    // quadratic bezier: pull slightly outward for arc effect
+    const midX = (p.x0 + p.x1) / 2;
+    const midY = (p.y0 + p.y1) / 2;
+
+    const bx = p.x0*(1-t)*(1-t) + midX*2*(1-t)*t + p.x1*t*t;
+    const by = p.y0*(1-t)*(1-t) + midY*2*(1-t)*t + p.y1*t*t;
+
+    const alpha = t < 0.1 ? t*10 : t > 0.8 ? (1-t)*5 : 1;
+    ctx.beginPath();
+    ctx.arc(bx, by, 3.5, 0, 2*Math.PI);
+    ctx.fillStyle = p.color + Math.round(alpha*255).toString(16).padStart(2,'0');
+    ctx.fill();
+
+    // Draw faint trail
+    if (t > 0.05) {
+      const prevT = Math.max(0, t - 0.07);
+      const px = p.x0*(1-prevT)*(1-prevT) + midX*2*(1-prevT)*prevT + p.x1*prevT*prevT;
+      const py = p.y0*(1-prevT)*(1-prevT) + midY*2*(1-prevT)*prevT + p.y1*prevT*prevT;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(bx, by);
+      ctx.strokeStyle = p.color + Math.round(alpha*0.4*255).toString(16).padStart(2,'0');
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Source dot on ring (stationary)
+    if (t < 0.3) {
+      const ringAlpha = (1 - t/0.3);
+      ctx.beginPath();
+      ctx.arc(p.x0, p.y0, 4, 0, 2*Math.PI);
+      ctx.fillStyle = p.color + Math.round(ringAlpha*200).toString(16).padStart(2,'0');
+      ctx.fill();
+    }
+  });
+
+  requestAnimationFrame(drawFrame);
+}
+requestAnimationFrame(drawFrame);
+
+// ── Utility ─────────────────────────────────────────────────────────────
+function esc(s) {
+  if (s == null) return '';
+  return String(s)
+    .replace(/&/g,'&amp;')
+    .replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>

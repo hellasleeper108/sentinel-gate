@@ -1,0 +1,2 @@
+cargo:rerun-if-changed=ebpf/xdp_filter.c
+cargo:warning=eBPF object compiled successfully → ebpf/xdp_filter.o

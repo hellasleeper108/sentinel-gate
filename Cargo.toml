@@ -1,0 +1,55 @@
+[package]
+name        = "sentinel-gate"
+version     = "0.1.0"
+edition     = "2021"
+description = "Pre-host XDP packet inspection daemon"
+license     = "GPL-2.0"
+
+[[bin]]
+name = "sentinel-gate"
+path = "src/main.rs"
+
+[[bin]]
+name = "sentinel"
+path = "src/bin/sentinel.rs"
+
+[dependencies]
+# eBPF userspace management (loads and manages XDP programs + maps)
+# Requires: kernel >= 5.8 for ring buffer support
+aya        = { version = "0.12", features = ["async_tokio"] }
+
+# Async runtime (current_thread avoids Send bounds on non-Send BPF map refs)
+tokio      = { version = "1", features = ["full"] }
+
+# Packet parsing for display / deep inspection in userspace
+etherparse = "0.14"
+
+# Rule / config parsing
+serde      = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Structured JSON logging
+tracing            = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# Ordered maps for deterministic JSON field order in telemetry events
+indexmap = { version = "2", features = ["serde"] }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Error handling
+anyhow = "1"
+
+# Dashboard HTTP + WebSocket server
+axum        = { version = "0.7", features = ["ws"] }
+tower-http  = { version = "0.5", features = ["cors"] }
+
+# Thread-safe concurrent hash maps for anomaly tracking
+dashmap = "5"
+
+# Payload pattern matching
+regex = "1"
+
+[build-dependencies]
+# Nothing needed here — clang is invoked directly in build.rs

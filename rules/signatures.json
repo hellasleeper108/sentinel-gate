@@ -1,0 +1,423 @@
+{
+  "_comment": "sentinel-gate signature rules. Rules are evaluated in order; first match wins.",
+
+  "ip_reputation": {
+    "malicious": [
+      "198.51.100.1",
+      "198.51.100.42",
+      "203.0.113.100",
+      "203.0.113.0/24",
+      "192.0.2.0/24"
+    ],
+    "scanner": [
+      "198.51.100.200",
+      "198.51.100.201",
+      "198.51.100.202",
+      "45.33.32.0/24"
+    ],
+    "tor_exit": [
+      "176.10.99.200",
+      "176.10.99.201",
+      "185.220.101.0/24",
+      "185.220.102.0/24"
+    ],
+    "botnet_c2": [
+      "91.108.4.0/22",
+      "149.154.160.0/20"
+    ]
+  },
+
+  "domain_blacklist": [
+    "gate.php",
+    "panel.php",
+    "bot.php",
+    "malware.example.com",
+    "c2server.example.net",
+    "evil-update.example.org",
+    "payload.delivery.example",
+    "stealc-stealer.example",
+    "redline.example.com"
+  ],
+
+  "rules": [
+    {
+      "id": "SIG-001",
+      "name": "SSH Brute-force Probe",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["brute-force", "ssh", "scan"],
+      "description": "SYN packet to SSH port without an ACK — common during brute-force scans.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [22],
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-002",
+      "name": "RDP Exposure Probe",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["brute-force", "rdp", "scan"],
+      "description": "Unsolicited SYN to RDP port; often precedes credential-stuffing attacks.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [3389],
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-003",
+      "name": "SMB / NetBIOS Probe",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["smb", "netbios", "exploit", "scan"],
+      "description": "Probe against Windows file-sharing ports — commonly exploited (EternalBlue etc.).",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [139, 445],
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-004",
+      "name": "Telnet Probe",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["telnet", "iot", "scan"],
+      "description": "SYN to Telnet port — plaintext protocol often targeted by IoT botnets.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [23],
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-005",
+      "name": "SQL Injection Attempt (HTTP)",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["sqli", "web", "exploit"],
+      "description": "HTTP payload containing classic SQL injection keywords.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [80, 8080, 8000],
+        "payload_pattern": "(?i)(union[\\s+]select|drop[\\s+]table|insert[\\s+]into|or[\\s+]1[\\s]*=[\\s]*1|';\\s*--)"
+      }
+    },
+    {
+      "id": "SIG-006",
+      "name": "Log4Shell Exploit Attempt",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["log4shell", "cve-2021-44228", "rce", "exploit"],
+      "description": "Payload containing JNDI lookup strings characteristic of CVE-2021-44228.",
+      "match": {
+        "payload_pattern": "\\$\\{jndi:(ldap|rmi|dns|iiop|corba|nds|http)s?://"
+      }
+    },
+    {
+      "id": "SIG-007",
+      "name": "Shellshock Exploit Attempt",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["shellshock", "cve-2014-6271", "rce", "exploit"],
+      "description": "HTTP request with Bash function definition in headers (CVE-2014-6271).",
+      "match": {
+        "dst_port": [80, 443, 8080],
+        "payload_pattern": "\\(\\s*\\)\\s*\\{"
+      }
+    },
+    {
+      "id": "SIG-008",
+      "name": "XMAS Scan",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["xmas-scan", "recon", "stealth"],
+      "description": "TCP packet with FIN+PSH+URG — stealth OS fingerprinting technique.",
+      "match": {
+        "protocol": "tcp",
+        "tcp_flags": "XMAS"
+      }
+    },
+    {
+      "id": "SIG-009",
+      "name": "NULL Scan",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["null-scan", "recon", "stealth"],
+      "description": "TCP packet with no flags set — used to bypass stateless firewalls.",
+      "match": {
+        "protocol": "tcp",
+        "tcp_flags": "NULL"
+      }
+    },
+    {
+      "id": "SIG-010",
+      "name": "Kubernetes API Server Probe",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["kubernetes", "cloud", "scan"],
+      "description": "SYN probe to the default Kubernetes API server port.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [6443, 8443],
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-011",
+      "name": "Docker Daemon Probe",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["docker", "container-escape", "scan"],
+      "description": "Probe against the unauthenticated Docker daemon port (container escape risk).",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [2375, 2376],
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-012",
+      "name": "etcd Probe",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["etcd", "kubernetes", "secret-leak", "scan"],
+      "description": "Connection attempt to etcd — leaking cluster secrets if unauthenticated.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [2379, 2380],
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-013",
+      "name": "Known Malicious IPs (exact)",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["threat-intel", "blocklist"],
+      "description": "Traffic from individual IPs known to be used by threat actors.",
+      "match": {
+        "src_ip": ["198.51.100.1", "203.0.113.42"]
+      }
+    },
+    {
+      "id": "SIG-014",
+      "name": "Path Traversal Attempt",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["path-traversal", "lfi", "web", "exploit"],
+      "description": "HTTP payload containing directory traversal sequences.",
+      "match": {
+        "dst_port": [80, 443, 8080, 8443],
+        "payload_pattern": "(\\.\\./|\\.\\.\\\\/|%2e%2e%2f|%2e%2e/)"
+      }
+    },
+    {
+      "id": "SIG-015",
+      "name": "DNS Amplification Source",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["dns-amp", "ddos", "amplification"],
+      "description": "Unusually large UDP packet from port 53 — may indicate DNS amplification relay.",
+      "match": {
+        "protocol": "udp",
+        "src_port": [53],
+        "packet_size_min": 512
+      }
+    },
+    {
+      "id": "SIG-016",
+      "name": "Known C2 Beacon Pattern",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["c2", "beacon", "http", "malware"],
+      "description": "HTTP POST to a path matching known malware gate/panel naming conventions.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [80, 443, 8080, 8443],
+        "payload_contains": "POST /gate.php"
+      }
+    },
+    {
+      "id": "SIG-017",
+      "name": "Cobalt Strike Malleable C2 Beacon",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["c2", "cobalt-strike", "beacon", "http"],
+      "description": "Payload matches common Cobalt Strike default malleable C2 URI patterns.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [80, 443, 8080],
+        "payload_contains": "/submit.php"
+      }
+    },
+    {
+      "id": "SIG-018",
+      "name": "Traffic to Tor Network Port",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["tor", "anonymization", "proxy"],
+      "description": "Connection to a well-known Tor SOCKS or relay port — possible data exfiltration or C2 tunnelling.",
+      "match": {
+        "protocol": "tcp",
+        "port_category": "tor",
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-019",
+      "name": "Crypto Mining Pool Connection",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["cryptomining", "stratum", "resource-abuse"],
+      "description": "Outbound TCP SYN to known Stratum mining pool ports — indicates cryptojacking malware.",
+      "match": {
+        "protocol": "tcp",
+        "port_category": "crypto_mining",
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-020",
+      "name": "Known Backdoor Port Access",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["backdoor", "rat", "malware"],
+      "description": "SYN packet to a port associated with known RATs and backdoors (e.g. Meterpreter, nc shells).",
+      "match": {
+        "protocol": "tcp",
+        "port_category": "known_backdoor",
+        "tcp_flags": "SYN_ONLY"
+      }
+    },
+    {
+      "id": "SIG-021",
+      "name": "Traffic from Malicious CIDR Range",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["threat-intel", "cidr", "blocklist"],
+      "description": "Packet sourced from a CIDR block associated with known hostile infrastructure.",
+      "match": {
+        "src_cidr": ["203.0.113.0/24", "192.0.2.0/24"]
+      }
+    },
+    {
+      "id": "SIG-022",
+      "name": "Traffic from Known Scanner Range",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["scanner", "threat-intel", "cidr"],
+      "description": "Packet sourced from a CIDR range known to host mass-scanning infrastructure.",
+      "match": {
+        "src_cidr": ["45.33.32.0/24"]
+      }
+    },
+    {
+      "id": "SIG-023",
+      "name": "Malicious IP Reputation (active rule)",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["threat-intel", "ip-reputation"],
+      "description": "Source IP is listed in the 'malicious' reputation category and is sending TCP traffic.",
+      "match": {
+        "protocol": "tcp",
+        "ip_reputation": "malicious"
+      }
+    },
+    {
+      "id": "SIG-024",
+      "name": "Tor Exit Node Traffic",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["tor", "anonymization", "ip-reputation"],
+      "description": "Inbound traffic from a known Tor exit node — high probability of anonymised hostile actor.",
+      "match": {
+        "ip_reputation": "tor_exit"
+      }
+    },
+    {
+      "id": "SIG-025",
+      "name": "Botnet C2 Infrastructure",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["botnet", "c2", "ip-reputation"],
+      "description": "Traffic involving IPs categorised as botnet command-and-control infrastructure.",
+      "match": {
+        "ip_reputation": "botnet_c2"
+      }
+    },
+    {
+      "id": "SIG-026",
+      "name": "Domain-based C2 — HTTP Host Header",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["c2", "domain", "http"],
+      "description": "HTTP Host header or payload references a domain associated with malware C2 activity.",
+      "match": {
+        "protocol": "tcp",
+        "dst_port": [80, 443, 8080],
+        "domain_contains": [
+          "malware.example.com",
+          "c2server.example.net",
+          "evil-update.example.org"
+        ]
+      }
+    },
+    {
+      "id": "SIG-027",
+      "name": "Stealer Malware C2 Domain",
+      "severity": "critical",
+      "verdict": "malicious",
+      "tags": ["stealer", "infostealer", "c2", "domain"],
+      "description": "Payload references a domain associated with infostealer malware (RedLine, StealC, etc.).",
+      "match": {
+        "domain_contains": [
+          "stealc-stealer.example",
+          "redline.example.com"
+        ]
+      }
+    },
+    {
+      "id": "SIG-028",
+      "name": "Suspiciously Small TCP Payload (Heartbeat / Beacon)",
+      "severity": "low",
+      "verdict": "suspicious",
+      "tags": ["beacon", "c2", "size-anomaly"],
+      "description": "Very small TCP data packet on non-standard port — may be a malware keep-alive beacon.",
+      "match": {
+        "protocol": "tcp",
+        "packet_size_min": 40,
+        "packet_size_max": 80,
+        "port_category": "malware_c2"
+      }
+    },
+    {
+      "id": "SIG-029",
+      "name": "Oversized ICMP Packet (Ping of Death / Tunnel)",
+      "severity": "medium",
+      "verdict": "suspicious",
+      "tags": ["icmp", "tunnel", "dos", "size-anomaly"],
+      "description": "ICMP packet larger than 1024 bytes — may indicate ICMP tunnelling or a fragmented flood.",
+      "match": {
+        "protocol": "icmp",
+        "packet_size_min": 1024
+      }
+    },
+    {
+      "id": "SIG-030",
+      "name": "Scanner + Malicious IP Reputation (compound)",
+      "severity": "high",
+      "verdict": "malicious",
+      "tags": ["scanner", "threat-intel", "ip-reputation", "compound"],
+      "description": "Scan probe (SYN-only) originating from an IP listed in both the scanner AND malicious categories.",
+      "match": {
+        "protocol": "tcp",
+        "tcp_flags": "SYN_ONLY",
+        "ip_reputation": "malicious",
+        "src_cidr": ["198.51.100.0/24"]
+      }
+    }
+  ]
+}

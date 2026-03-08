@@ -1,0 +1,2 @@
+cargo:rerun-if-changed=ebpf/xdp_filter.c
+cargo:warning=Could not run clang (No such file or directory (os error 2)). Install clang + libbpf-dev and rebuild before running sentinel-gate.
